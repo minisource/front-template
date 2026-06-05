@@ -251,21 +251,32 @@ export const useCartStore = create<CartState>()((set) => ({
 
 ## Docker Deployment
 
+Images are published to [Docker Hub](https://hub.docker.com/orgs/minisource/repositories) on every successful build to `main`.
+
+| Image | Tags |
+|-------|------|
+| `minisource/front-template` | `latest`, commit SHA |
+
 ### Development
 
 ```bash
-docker-compose -f docker-compose.dev.yml up
+docker compose -f docker-compose.dev.yml up
 ```
 
 ### Production
 
 ```bash
-# Build and start
-docker-compose up -d
+export TAG=latest
+docker compose -f docker-compose.prod.yml up -d
 
 # With custom environment
-NEXT_PUBLIC_API_URL=https://api.example.com docker-compose up -d
+NEXT_PUBLIC_API_URL=https://api.example.com docker compose -f docker-compose.prod.yml up -d
 ```
+
+### GitHub Actions secrets
+
+- `DOCKERHUB_USERNAME` — Docker Hub username
+- `DOCKERHUB_TOKEN` — Docker Hub access token
 
 ## Environment Variables
 
