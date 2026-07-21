@@ -5,7 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
-    container_name: minisource-frontend-dev
+    container_name: minisource-auth-frontend-dev
     ports:
       - "3000:3000"
     volumes:
@@ -14,9 +14,9 @@ services:
       - /app/.next
     environment:
       - NODE_ENV=development
-      - NEXT_PUBLIC_APP_NAME=Minisource App (Dev)
+      - NEXT_PUBLIC_APP_NAME=Minisource Auth (Dev)
       - NEXT_PUBLIC_APP_URL=http://localhost:3000
-      - NEXT_PUBLIC_API_URL=http://localhost:8080/api
+      - NEXT_PUBLIC_API_URL=http://host.docker.internal:9001/api/v1
       - WATCHPACK_POLLING=true
     networks:
       - minisource-dev

@@ -1,14 +1,14 @@
 services:
   frontend:
-    image: minisource/front-template:${TAG:-latest}
-    container_name: minisource-frontend
+    image: minisource/auth-frontend:${TAG:-latest}
+    container_name: minisource-auth-frontend
     ports:
       - "3000:3000"
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_APP_NAME=${NEXT_PUBLIC_APP_NAME:-Minisource App}
+      - NEXT_PUBLIC_APP_NAME=${NEXT_PUBLIC_APP_NAME:-Minisource Auth}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://gateway:8080/api}
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://gateway:8080/api/v1}
     networks:
       - minisource
     restart: unless-stopped

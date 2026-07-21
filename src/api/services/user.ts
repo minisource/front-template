@@ -1,32 +1,17 @@
 import { api } from '../client';
 import { BaseApi } from '../base';
+import type {
+  UserInfo,
+  UpdateProfileRequest,
+  ChangePasswordRequest,
+  SetPasswordRequest,
+  Session,
+  LinkedAccount,
+  MessageResponse,
+} from '@/types/auth';
 
 /**
- * User types
- */
-export interface User {
-  id: string;
-  email: string;
-  name: string;
-  avatar?: string;
-  role: 'admin' | 'user';
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateUserDto {
-  email: string;
-  name: string;
-  password: string;
-}
-
-export interface UpdateUserDto {
-  name?: string;
-  avatar?: string;
-}
-
-/**
- * User API service
+ * User API service - profile and session management
  */
 class UserApi extends BaseApi {
   constructor() {
@@ -35,44 +20,58 @@ class UserApi extends BaseApi {
 
   /**
    * Get current user profile
+   * GET /api/v1/users/me
    */
-  async getProfile(): Promise<User> {
-    return api.get<User>(this.url('/profile'));
+  async getProfile(): Promise<UserInfo> {
+    return api.get<UserInfo>(this.url('/me'));
   }
 
   /**
-   * Get user by ID
+   * Update current user profile
+   * PUT /api/v1/users/me
    */
-  async getById(id: string): Promise<User> {
-    return api.get<User>(this.url(`/${id}`));
+  async updateProfile(data: UpdateProfileRequest): Promise<UserInfo> {
+    return api.put<UserInfo>(this.url('/me'), data);
   }
 
   /**
-   * Get all users (admin only)
+   * Change password
+   * PUT /api/v1/users/me/password
    */
-  async getAll(params?: { page?: number; limit?: number }): Promise<User[]> {
-    return api.get<User[]>(this.url(), params);
+  async changePassword(data: ChangePasswordRequest): Promise<MessageResponse> {
+    return api.put<MessageResponse>(this.url('/me/password'), data);
   }
 
   /**
-   * Create a new user
+   * Set password (for OTP users)
+   * POST /api/v1/users/me/password/set
    */
-  async create(data: CreateUserDto): Promise<User> {
-    return api.post<User>(this.url(), data);
+  async setPassword(data: SetPasswordRequest): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/me/password/set'), data);
   }
 
   /**
-   * Update user
+   * Get active sessions
+   * GET /api/v1/users/me/sessions
    */
-  async update(id: string, data: UpdateUserDto): Promise<User> {
-    return api.patch<User>(this.url(`/${id}`), data);
+  async getSessions(): Promise<Session[]> {
+    return api.get<Session[]>(this.url('/me/sessions'));
   }
 
   /**
-   * Delete user
+   * Get linked OAuth accounts
+   * GET /api/v1/users/me/linked-accounts
    */
-  async delete(id: string): Promise<void> {
-    return api.delete(this.url(`/${id}`));
+  async getLinkedAccounts(): Promise<LinkedAccount[]> {
+    return api.get<LinkedAccount[]>(this.url('/me/linked-accounts'));
+  }
+
+  /**
+   * Unlink Google account
+   * DELETE /api/v1/users/me/linked-accounts/google
+   */
+  async unlinkGoogle(): Promise<MessageResponse> {
+    return api.delete<MessageResponse>(this.url('/me/linked-accounts/google'));
   }
 }
 

@@ -1,40 +1,22 @@
 import { api } from '../client';
 import { BaseApi } from '../base';
+import type {
+  LoginRequest,
+  RegisterRequest,
+  SendOTPRequest,
+  VerifyOTPRequest,
+  RefreshTokenRequest,
+  LogoutRequest,
+  ForgotPasswordRequest,
+  ResetPasswordRequest,
+  AuthResponse,
+  MessageResponse,
+  GoogleAuthURLResponse,
+  OTPResponse,
+} from '@/types/auth';
 
 /**
- * Auth types
- */
-export interface LoginCredentials {
-  email: string;
-  password: string;
-}
-
-export interface RegisterCredentials {
-  email: string;
-  password: string;
-  name: string;
-}
-
-export interface AuthTokens {
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
-}
-
-export interface AuthUser {
-  id: string;
-  email: string;
-  name: string;
-  role: 'admin' | 'user';
-}
-
-export interface AuthResponse {
-  user: AuthUser;
-  tokens: AuthTokens;
-}
-
-/**
- * Auth API service
+ * Auth API service - all authentication endpoints
  */
 class AuthApi extends BaseApi {
   constructor() {
@@ -43,44 +25,99 @@ class AuthApi extends BaseApi {
 
   /**
    * Login with email and password
+   * POST /api/v1/auth/login
    */
-  async login(credentials: LoginCredentials): Promise<AuthResponse> {
+  async login(credentials: LoginRequest): Promise<AuthResponse> {
     return api.post<AuthResponse>(this.url('/login'), credentials);
   }
 
   /**
    * Register a new user
+   * POST /api/v1/auth/register
    */
-  async register(credentials: RegisterCredentials): Promise<AuthResponse> {
-    return api.post<AuthResponse>(this.url('/register'), credentials);
+  async register(data: RegisterRequest): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/register'), data);
   }
 
   /**
-   * Logout
+   * Send OTP to phone or email
+   * POST /api/v1/auth/otp/send
    */
-  async logout(): Promise<void> {
-    return api.post(this.url('/logout'));
+  async sendOTP(data: SendOTPRequest): Promise<OTPResponse> {
+    return api.post<OTPResponse>(this.url('/otp/send'), data);
   }
 
   /**
-   * Refresh tokens
+   * Verify OTP and login
+   * POST /api/v1/auth/otp/verify
    */
-  async refreshToken(refreshToken: string): Promise<AuthTokens> {
-    return api.post<AuthTokens>(this.url('/refresh'), { refreshToken });
+  async verifyOTP(data: VerifyOTPRequest): Promise<AuthResponse> {
+    return api.post<AuthResponse>(this.url('/otp/verify'), data);
   }
 
   /**
-   * Request password reset
+   * Refresh access token
+   * POST /api/v1/auth/refresh
    */
-  async forgotPassword(email: string): Promise<void> {
-    return api.post(this.url('/forgot-password'), { email });
+  async refreshToken(data: RefreshTokenRequest): Promise<AuthResponse> {
+    return api.post<AuthResponse>(this.url('/refresh'), data);
   }
 
   /**
-   * Reset password with token
+   * Logout user
+   * POST /api/v1/auth/logout
    */
-  async resetPassword(token: string, password: string): Promise<void> {
-    return api.post(this.url('/reset-password'), { token, password });
+  async logout(data?: LogoutRequest): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/logout'), data || {});
+  }
+
+  /**
+   * Get Google OAuth URL
+   * GET /api/v1/auth/google
+   */
+  async getGoogleAuthURL(state?: string): Promise<GoogleAuthURLResponse> {
+    const params = state ? { state } : undefined;
+    return api.get<GoogleAuthURLResponse>(this.url('/google'), params as Record<string, unknown>);
+  }
+
+  /**
+   * Handle Google OAuth callback
+   * GET /api/v1/auth/google/callback
+   */
+  async googleCallback(code: string): Promise<AuthResponse> {
+    return api.get<AuthResponse>(this.url(`/google/callback?code=${code}`));
+  }
+
+  /**
+   * Request password reset (send OTP)
+   * POST /api/v1/auth/forgot-password
+   */
+  async forgotPassword(data: ForgotPasswordRequest): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/forgot-password'), data);
+  }
+
+  /**
+   * Reset password with OTP
+   * POST /api/v1/auth/reset-password
+   */
+  async resetPassword(data: ResetPasswordRequest): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/reset-password'), data);
+  }
+
+  /**
+   * Verify email with OTP
+   * POST /api/v1/auth/verify-email
+   */
+  async verifyEmail(data: VerifyOTPRequest): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/verify-email'), data);
+  }
+
+  /**
+   * Resend verification code
+   * POST /api/v1/auth/resend-verification
+   */
+  async resendVerification(data: SendOTPRequest): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/resend-verification'), data);
   }
 }
 

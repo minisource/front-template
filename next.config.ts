@@ -7,8 +7,9 @@ const nextConfig: NextConfig = {
   // Enable production source maps for debugging
   productionBrowserSourceMaps: false,
 
-  // Typed routes for better type safety
-  typedRoutes: true,
+  // Disable typed routes for compatibility with dynamic nav items
+  // typedRoutes: false,
+  output: 'standalone',
 
   // Experimental features
   experimental: {
