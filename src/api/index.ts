@@ -7,7 +7,7 @@ export { api, apiClient, type ApiError, type ApiResponse } from './client';
 export { BaseApi } from './base';
 
 // Services
-export { authApi } from './services/auth';
+export { authApi, accountApi } from './services/auth';
 export { userApi } from './services/user';
 export { adminApi } from './services/admin';
 

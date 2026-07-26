@@ -115,6 +115,7 @@ export interface DashboardOverview {
   };
   integrations: {
     serviceClients: number;
+    oauthProviders?: number;
   };
   security: {
     activeSessions: number;

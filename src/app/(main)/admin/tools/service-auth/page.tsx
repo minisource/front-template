@@ -1,16 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label } from '@minisource/ui';
 import { api, apiClient } from '@/api';
 import { Loader2, Server, CheckCircle2, Copy, Eye, EyeOff } from 'lucide-react';
 

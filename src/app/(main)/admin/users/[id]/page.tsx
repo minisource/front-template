@@ -5,31 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, Separator, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from '@minisource/ui';
 import {
   useAdminUser,
   useUpdateUser,
@@ -555,16 +531,22 @@ function AdminUserDetailContent({ id }: { id: string }) {
             </CardHeader>
             <CardContent className="space-y-4">
               {user.roles && user.roles.length > 0 ? (
-                user.roles.map((role) => (
-                  <div key={String(role)} className="rounded-md border p-4">
-                    <div className="mb-2 flex items-center gap-2">
-                      <Shield className="h-4 w-4 text-muted-foreground" />
-                      <span className="font-medium capitalize">
-                        {String(role).replace('_', ' ')}
-                      </span>
+                user.roles.map((role) => {
+                  const roleObj = role as unknown;
+                  const isObj = typeof roleObj === 'object' && roleObj !== null;
+                  const name = isObj && 'name' in roleObj ? String((roleObj as any).name) : String(role);
+                  const key = isObj && 'id' in roleObj ? String((roleObj as any).id) : name;
+                  return (
+                    <div key={key} className="rounded-md border p-4">
+                      <div className="mb-2 flex items-center gap-2">
+                        <Shield className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium capitalize">
+                          {name.replace('_', ' ')}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <p className="text-sm text-muted-foreground">No roles assigned</p>
               )}

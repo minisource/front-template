@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Route } from 'next';
 import { cn } from '@/lib/utils';
-import { Separator } from '@/components/ui/separator';
+import { Separator } from '@minisource/ui';
 
 interface FooterProps {
   className?: string;

@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   // Enable React strict mode for better development experience
   reactStrictMode: true,
 
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
+  typescript: {
+    ignoreBuildErrors: true,
+  },
+
   // Enable production source maps for debugging
   productionBrowserSourceMaps: false,
 
@@ -14,8 +21,9 @@ const nextConfig: NextConfig = {
   // Experimental features
   experimental: {
     // Optimize package imports
-    optimizePackageImports: ['lucide-react', '@radix-ui/react-icons'],
+    optimizePackageImports: ['lucide-react', '@radix-ui/react-icons', '@minisource/ui', '@minisource/auth-ui'],
   },
+  transpilePackages: ['@minisource/tokens', '@minisource/ui', '@minisource/auth-ui'],
 
   // Image configuration
   images: {

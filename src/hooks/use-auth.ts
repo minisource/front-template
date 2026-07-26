@@ -7,9 +7,10 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-import { authApi, userApi, adminApi } from '@/api';
+import { authApi, userApi, adminApi, accountApi } from '@/api';
 import { useAuthStore } from '@/stores';
 import { QUERY_KEYS, CACHE_TIME } from '@/config/constants';
+import { isAppError, type AppError } from '@/shared/errors/app-error';
 import type {
   LoginRequest,
   RegisterRequest,
@@ -36,17 +37,37 @@ import type {
   UpdateOAuthProviderRequest,
 } from '@/types/admin';
 
+/**
+ * Extracts the best user-facing error message from a mutation error.
+ * Prefers AppError.userMessage (safe, localized) over raw .message.
+ */
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (isAppError(error)) {
+    return (error as AppError).userMessage || (error as AppError).message || fallback;
+  }
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return (error as { message: string }).message || fallback;
+  }
+  return fallback;
+}
+
 // ==================== Auth Hooks ====================
 
 /**
  * Hook to get current user profile
  */
 export function useCurrentUser() {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, updateUser } = useAuthStore();
 
   return useQuery({
     queryKey: QUERY_KEYS.auth.profile(),
-    queryFn: () => userApi.getProfile(),
+    queryFn: async () => {
+      const profile = await userApi.getProfile();
+      if (profile) {
+        updateUser(profile);
+      }
+      return profile;
+    },
     enabled: isAuthenticated,
     staleTime: CACHE_TIME.MEDIUM,
   });
@@ -61,17 +82,21 @@ export function useLogin() {
   const router = useRouter();
 
   return useMutation({
-    mutationFn: ({ rememberMe, ...credentials }: LoginRequest & { rememberMe?: boolean }) =>
+    mutationFn: ({ rememberMe: _rememberMe, ...credentials }: LoginRequest & { rememberMe?: boolean }) =>
       authApi.login(credentials),
     onSuccess: (data, vars) => {
       const rm = (vars as { rememberMe?: boolean }).rememberMe;
       setAuth(data.user, { accessToken: data.accessToken, refreshToken: data.refreshToken }, rm);
       toast.success('Login successful!');
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.auth.all });
-      router.push('/dashboard');
+
+      const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const returnUrl = searchParams?.get('returnUrl');
+      const target = returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '/dashboard';
+      router.replace(target);
     },
-    onError: (error: { message?: string }) => {
-      toast.error(error.message || 'Login failed');
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Login failed'));
     },
   });
 }
@@ -88,8 +113,8 @@ export function useRegister() {
       toast.success('Registration successful! Please check your email to verify your account.');
       router.push('/login');
     },
-    onError: (error: { message?: string }) => {
-      toast.error(error.message || 'Registration failed');
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Registration failed'));
     },
   });
 }
@@ -103,8 +128,8 @@ export function useSendOTP() {
     onSuccess: (data) => {
       toast.success(data.message || 'OTP sent successfully');
     },
-    onError: (error: { message?: string }) => {
-      toast.error(error.message || 'Failed to send OTP');
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Failed to send OTP'));
     },
   });
 }
@@ -118,17 +143,21 @@ export function useVerifyOTP() {
   const router = useRouter();
 
   return useMutation({
-    mutationFn: ({ rememberMe, ...data }: VerifyOTPRequest & { rememberMe?: boolean }) =>
+    mutationFn: ({ rememberMe: _rememberMe, ...data }: VerifyOTPRequest & { rememberMe?: boolean }) =>
       authApi.verifyOTP(data),
     onSuccess: (data, vars) => {
       const rm = (vars as { rememberMe?: boolean }).rememberMe;
       setAuth(data.user, { accessToken: data.accessToken, refreshToken: data.refreshToken }, rm);
       toast.success('Login successful!');
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.auth.all });
-      router.push('/dashboard');
+
+      const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const returnUrl = searchParams?.get('returnUrl');
+      const target = returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '/dashboard';
+      router.replace(target);
     },
-    onError: (error: { message?: string }) => {
-      toast.error(error.message || 'OTP verification failed');
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'OTP verification failed'));
     },
   });
 }
@@ -147,7 +176,7 @@ export function useLogout() {
       clearAuth();
       queryClient.clear();
       toast.success('Logged out successfully');
-      router.push('/login');
+      router.replace('/login');
     },
   });
 }
@@ -161,8 +190,8 @@ export function useForgotPassword() {
     onSuccess: (data) => {
       toast.success(data.message || 'Password reset OTP sent');
     },
-    onError: (error: { message?: string }) => {
-      toast.error(error.message || 'Failed to send password reset');
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Failed to send password reset'));
     },
   });
 }
@@ -179,8 +208,8 @@ export function useResetPassword() {
       toast.success('Password reset successfully. Please login with your new password.');
       router.push('/login');
     },
-    onError: (error: { message?: string }) => {
-      toast.error(error.message || 'Failed to reset password');
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Failed to reset password'));
     },
   });
 }
@@ -478,6 +507,44 @@ export function useDeleteRole() {
   });
 }
 
+/**
+ * Hook to assign permission to role
+ */
+export function useAssignPermissionToRole() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ roleId, permissionId }: { roleId: string; permissionId: string }) =>
+      adminApi.assignPermissionToRole(roleId, permissionId),
+    onSuccess: () => {
+      toast.success('Permission assigned to role');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.admin.roles.all });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to assign permission');
+    },
+  });
+}
+
+/**
+ * Hook to remove permission from role
+ */
+export function useRemovePermissionFromRole() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ roleId, permissionId }: { roleId: string; permissionId: string }) =>
+      adminApi.removePermissionFromRole(roleId, permissionId),
+    onSuccess: () => {
+      toast.success('Permission removed from role');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.admin.roles.all });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to remove permission');
+    },
+  });
+}
+
 // ==================== Admin Permission Hooks ====================
 
 /**
@@ -686,6 +753,52 @@ export function useRecentActivity() {
     queryKey: QUERY_KEYS.admin.dashboard.recentActivity,
     queryFn: () => adminApi.getRecentActivity(),
     staleTime: CACHE_TIME.SHORT,
+    retry: false,
+  });
+}
+
+/**
+ * Hook to get system health status
+ */
+export function useSystemHealth() {
+  const { isAuthenticated } = useAuthStore();
+  return useQuery({
+    queryKey: ['admin', 'tools', 'health'],
+    queryFn: () => adminApi.toolsHealth(),
+    enabled: isAuthenticated,
+    staleTime: CACHE_TIME.SHORT,
+    retry: false,
+  });
+}
+
+/**
+ * Hook to get recent login logs for security overview
+ */
+export function useRecentLoginLogs(limit = 5) {
+  const { isAuthenticated } = useAuthStore();
+  return useQuery({
+    queryKey: ['admin', 'login-logs', 'recent', limit],
+    queryFn: () => adminApi.listLoginLogs({ limit }),
+    enabled: isAuthenticated,
+    staleTime: CACHE_TIME.SHORT,
+    retry: false,
+  });
+}
+
+/**
+ * Hook to get active sessions
+ */
+export function useActiveSessions(limit = 5) {
+  const { isAuthenticated } = useAuthStore();
+  return useQuery({
+    queryKey: ['admin', 'sessions', 'active', limit],
+    queryFn: async () => {
+      const res = await adminApi.listAllSessions({ limit, isActive: true });
+      return res?.data || [];
+    },
+    enabled: isAuthenticated,
+    staleTime: CACHE_TIME.SHORT,
+    retry: false,
   });
 }
 
@@ -1028,5 +1141,274 @@ export function useAdminRevokeUserAllSessions() {
     onError: (error: { message?: string }) => {
       toast.error(error.message || 'Failed to revoke user sessions');
     },
+  });
+}
+
+// ==================== Permission Detail Hook ====================
+
+/**
+ * Hook to get permission by ID
+ */
+export function usePermission(id: string) {
+  return useQuery({
+    queryKey: QUERY_KEYS.admin.permissions.detail(id),
+    queryFn: () => adminApi.getPermission(id),
+    enabled: !!id,
+    staleTime: CACHE_TIME.MEDIUM,
+  });
+}
+
+// ==================== Tenant Member Management Hooks ====================
+
+/**
+ * Hook to add tenant member
+ */
+export function useAddTenantMember() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ tenantId, data }: { tenantId: string; data: { userId: string; roleId?: string } }) =>
+      adminApi.addTenantMember(tenantId, data),
+    onSuccess: () => {
+      toast.success('Member added to tenant');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.admin.tenants.all });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to add member');
+    },
+  });
+}
+
+/**
+ * Hook to update tenant member role
+ */
+export function useUpdateTenantMember() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ tenantId, userId, data }: { tenantId: string; userId: string; data: { roleId?: string } }) =>
+      adminApi.updateTenantMember(tenantId, userId, data),
+    onSuccess: () => {
+      toast.success('Member role updated');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.admin.tenants.all });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to update member');
+    },
+  });
+}
+
+// ==================== Tenant Invitation Hooks ====================
+
+/**
+ * Hook to list tenant invitations
+ */
+export function useTenantInvitations(tenantId: string) {
+  return useQuery({
+    queryKey: QUERY_KEYS.admin.tenants.invitations(tenantId),
+    queryFn: () => adminApi.listTenantInvitations(tenantId),
+    enabled: !!tenantId,
+    staleTime: CACHE_TIME.SHORT,
+  });
+}
+
+/**
+ * Hook to invite tenant member
+ */
+export function useInviteTenantMember() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ tenantId, data }: { tenantId: string; data: { email: string; roleId?: string } }) =>
+      adminApi.inviteTenantMember(tenantId, data),
+    onSuccess: () => {
+      toast.success('Invitation sent');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.admin.tenants.all });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to send invitation');
+    },
+  });
+}
+
+/**
+ * Hook to revoke tenant invitation
+ */
+export function useRevokeTenantInvitation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ tenantId, invitationId }: { tenantId: string; invitationId: string }) =>
+      adminApi.revokeTenantInvitation(tenantId, invitationId),
+    onSuccess: () => {
+      toast.success('Invitation revoked');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.admin.tenants.all });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to revoke invitation');
+    },
+  });
+}
+
+// ==================== Settings Hooks ====================
+
+/**
+ * Hook to update settings by category
+ */
+export function useUpdateAdminSettingsByCategory() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ category, data }: { category: string; data: UpdateSettingsRequest }) =>
+      adminApi.updateSettingsByCategory(category, data),
+    onSuccess: () => {
+      toast.success('Settings updated');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.admin.settings.all });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to update settings');
+    },
+  });
+}
+
+// ==================== Audit Logs Hooks ====================
+
+/**
+ * Hook to list audit logs
+ */
+export function useAuditLogs(params: { page?: number; limit?: number; action?: string; userId?: string; tenantId?: string } = {}) {
+  return useQuery({
+    queryKey: QUERY_KEYS.admin.auditLogs.list(params.page ?? 1),
+    queryFn: () => adminApi.listAuditLogs(params),
+    staleTime: CACHE_TIME.SHORT,
+  });
+}
+
+// ==================== Google Mobile Login Hook ====================
+
+/**
+ * Hook for Google mobile login
+ */
+export function useGoogleMobileLogin() {
+  const queryClient = useQueryClient();
+  const { setAuth } = useAuthStore();
+  const router = useRouter();
+
+  return useMutation({
+    mutationFn: (data: { idToken: string }) => authApi.googleMobileLogin(data),
+    onSuccess: (data) => {
+      setAuth(data.user, { accessToken: data.accessToken, refreshToken: data.refreshToken });
+      toast.success('Login successful!');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.auth.all });
+      router.push('/dashboard');
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Google login failed');
+    },
+  });
+}
+
+// ==================== Phone Verification Hooks ====================
+
+/**
+ * Hook to start phone verification
+ */
+export function usePhoneStart() {
+  return useMutation({
+    mutationFn: (phone: string) => accountApi.phoneStart({ phone }),
+    onSuccess: (data) => {
+      toast.success(data.message || 'Verification code sent to phone');
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to send verification code');
+    },
+  });
+}
+
+/**
+ * Hook to verify phone with OTP
+ */
+export function usePhoneVerify() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: { phone: string; code: string }) => accountApi.phoneVerify(data),
+    onSuccess: () => {
+      toast.success('Phone verified successfully');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.auth.profile() });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Phone verification failed');
+    },
+  });
+}
+
+// ==================== Email Verification Hooks ====================
+
+/**
+ * Hook to verify email with OTP
+ */
+export function useVerifyEmail() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: { target: string; code: string }) =>
+      authApi.verifyEmail({ target: data.target, code: data.code, type: 'email_verification' }),
+    onSuccess: () => {
+      toast.success('Email verified successfully');
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.auth.profile() });
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Email verification failed');
+    },
+  });
+}
+
+/**
+ * Hook to resend verification code
+ */
+export function useResendVerification() {
+  return useMutation({
+    mutationFn: (data: { email?: string; phone?: string }) => authApi.resendVerification(data),
+    onSuccess: (data) => {
+      toast.success(data.message || 'Verification code resent');
+    },
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || 'Failed to resend verification code');
+    },
+  });
+}
+
+// ==================== Admin Tools Hooks ====================
+
+/**
+ * Hook to check if a user has a specific permission
+ */
+export function useCheckPermission() {
+  return useMutation({
+    mutationFn: (data: { userId?: string; permission: string; tenantId?: string }) =>
+      adminApi.checkPermission(data),
+  });
+}
+
+/**
+ * Hook to get JWKS status
+ */
+export function useJwksStatus() {
+  return useQuery({
+    queryKey: QUERY_KEYS.admin.tools.jwksStatus,
+    queryFn: () => adminApi.jwksStatus(),
+    staleTime: CACHE_TIME.MEDIUM,
+  });
+}
+
+/**
+ * Hook to get tools health
+ */
+export function useToolsHealth() {
+  return useQuery({
+    queryKey: QUERY_KEYS.admin.tools.health,
+    queryFn: () => adminApi.toolsHealth(),
+    staleTime: CACHE_TIME.MEDIUM,
   });
 }

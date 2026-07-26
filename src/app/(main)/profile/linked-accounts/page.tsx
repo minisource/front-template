@@ -1,14 +1,6 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@minisource/ui';
 import { useLinkedAccounts, useUnlinkGoogle } from '@/hooks';
 import { config } from '@/config';
 import {

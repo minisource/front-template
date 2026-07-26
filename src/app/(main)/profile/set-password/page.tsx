@@ -3,16 +3,7 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label } from '@minisource/ui';
 import { useSetPassword } from '@/hooks';
 import { Loader2, Lock, KeyRound } from 'lucide-react';
 

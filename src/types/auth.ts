@@ -88,6 +88,7 @@ export interface UserInfo {
   emailVerified: boolean;
   phoneVerified: boolean;
   roles: string[];
+  metadata?: string;
 }
 
 export interface UpdateProfileRequest {

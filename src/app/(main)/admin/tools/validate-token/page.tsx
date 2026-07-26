@@ -1,17 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Label, Textarea } from '@minisource/ui';
 import { apiClient } from '@/api';
 import { Loader2, ShieldCheck, ShieldX, Eye, EyeOff } from 'lucide-react';
 

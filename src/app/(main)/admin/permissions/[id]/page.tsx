@@ -2,16 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Separator } from '@minisource/ui';
 import { adminApi } from '@/api';
 import type { Permission } from '@/types/auth';
 import {

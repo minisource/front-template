@@ -339,6 +339,14 @@ class AdminApi extends BaseApi {
   }
 
   /**
+   * Update tenant member role
+   * PATCH /api/v1/admin/tenants/:id/members/:userId
+   */
+  async updateTenantMember(tenantId: string, userId: string, data: { roleId?: string }): Promise<TenantMember> {
+    return api.patch<TenantMember>(this.url(`/tenants/${tenantId}/members/${userId}`), data);
+  }
+
+  /**
    * Remove member from tenant
    * DELETE /api/v1/admin/tenants/:id/members/:userId
    */
@@ -534,6 +542,48 @@ class AdminApi extends BaseApi {
    */
   async introspectToken(token: string): Promise<IntrospectResponse> {
     return api.post<IntrospectResponse>(this.url('/tools/introspect-token'), { token });
+  }
+
+  /**
+   * Check permission
+   * POST /api/v1/admin/tools/check-permission
+   */
+  async checkPermission(data: { userId?: string; permission: string; tenantId?: string }): Promise<{ hasPermission: boolean }> {
+    return api.post<{ hasPermission: boolean }>(this.url('/tools/check-permission'), data);
+  }
+
+  /**
+   * JWKS status
+   * GET /api/v1/admin/tools/jwks-status
+   */
+  async jwksStatus(): Promise<{ keys: number; algorithm: string; lastRotated: string }> {
+    return api.get(this.url('/tools/jwks-status'));
+  }
+
+  /**
+   * Tools health
+   * GET /api/v1/admin/tools/health
+   */
+  async toolsHealth(): Promise<{ db: string; redis: string; version: string }> {
+    return api.get(this.url('/tools/health'));
+  }
+
+  // ==================== Audit Logs ====================
+
+  /**
+   * List audit logs
+   * GET /api/v1/admin/audit-logs
+   */
+  async listAuditLogs(params: { page?: number; limit?: number; action?: string; userId?: string; tenantId?: string; orderBy?: string; sort?: 'asc' | 'desc' } = {}): Promise<{ data: Record<string, unknown>[]; meta: { page: number; limit: number; total: number; totalPages: number } }> {
+    const query: Record<string, unknown> = {};
+    if (params.page) query.page = params.page;
+    if (params.limit) query.limit = params.limit;
+    if (params.action) query.action = params.action;
+    if (params.userId) query.userId = params.userId;
+    if (params.tenantId) query.tenantId = params.tenantId;
+    if (params.orderBy) query.orderBy = params.orderBy;
+    if (params.sort) query.sort = params.sort;
+    return api.get(this.url('/audit-logs'), query);
   }
 }
 

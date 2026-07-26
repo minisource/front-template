@@ -10,9 +10,12 @@ import {
   getLanguageHeader,
   resolveLanguage,
 } from '@/shared/i18n/language';
+import { normalizeError } from '@/shared/errors/app-error';
+import { useAuthStore } from '@/stores';
+import { propagation, context } from '@opentelemetry/api';
 
 /**
- * API Error Type
+ * Legacy API Error interface for backward compatibility
  */
 export interface ApiError {
   message: string;
@@ -49,31 +52,26 @@ function processQueue(error: unknown, token: string | null) {
 
 function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null;
+  const storeToken = useAuthStore.getState().tokens?.accessToken;
+  if (storeToken) return storeToken;
   return localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
 }
 
 function getRefreshToken(): string | null {
   if (typeof window === 'undefined') return null;
+  const storeToken = useAuthStore.getState().tokens?.refreshToken;
+  if (storeToken) return storeToken;
   return localStorage.getItem('refreshToken') || sessionStorage.getItem('refreshToken');
 }
 
 function setTokens(accessToken: string, refreshToken: string) {
   if (typeof window === 'undefined') return;
-  const rememberMe = localStorage.getItem('rememberMe') !== 'false';
-  const storage = rememberMe ? localStorage : sessionStorage;
-  const otherStorage = rememberMe ? sessionStorage : localStorage;
-  storage.setItem('accessToken', accessToken);
-  storage.setItem('refreshToken', refreshToken);
-  otherStorage.removeItem('accessToken');
-  otherStorage.removeItem('refreshToken');
+  useAuthStore.getState().updateTokens({ accessToken, refreshToken });
 }
 
 function clearTokens() {
   if (typeof window === 'undefined') return;
-  ['accessToken', 'refreshToken', 'auth-storage'].forEach((key) => {
-    localStorage.removeItem(key);
-    sessionStorage.removeItem(key);
-  });
+  useAuthStore.getState().clearAuth();
 }
 
 /**
@@ -86,11 +84,10 @@ function createApiClient(): AxiosInstance {
     headers: {
       'Content-Type': 'application/json',
     },
-    // No withCredentials: JWT tokens are sent via Authorization header, not cookies
     withCredentials: false,
   });
 
-  // Request interceptor — attach access token
+  // Request interceptor — attach access token & language headers
   client.interceptors.request.use(
     (requestConfig: InternalAxiosRequestConfig) => {
       const token = getAccessToken();
@@ -101,21 +98,27 @@ function createApiClient(): AxiosInstance {
       if (requestConfig.headers) {
         requestConfig.headers['X-Language'] = getLanguageHeader(lang);
         requestConfig.headers['Accept-Language'] = getAcceptLanguageHeader(lang);
+
+        // Inject trace context headers (works on server-side and browser if OTel is active)
+        const traceHeaders: Record<string, string> = {};
+        propagation.inject(context.active(), traceHeaders);
+        for (const [k, v] of Object.entries(traceHeaders)) {
+          requestConfig.headers[k] = v;
+        }
       }
       return requestConfig;
     },
-    (error: AxiosError) => Promise.reject(error)
+    (error: AxiosError) => Promise.reject(normalizeError(error))
   );
 
   // Response interceptor — handle 401 with single-flight refresh
   client.interceptors.response.use(
     (response: AxiosResponse) => response,
-    async (error: AxiosError<ApiError>) => {
+    async (error: AxiosError<any>) => {
       const originalRequest = error.config as InternalAxiosRequestConfig & {
         _retry?: boolean;
       };
 
-      // Skip refresh for auth endpoints (login, register, refresh itself)
       const url = originalRequest?.url || '';
       const isAuthEndpoint =
         url.includes('/auth/login') ||
@@ -123,18 +126,17 @@ function createApiClient(): AxiosInstance {
         url.includes('/auth/refresh') ||
         url.includes('/auth/otp');
 
+      // Controlled single-flight token refresh ONLY on HTTP 401
       if (error.response?.status === 401 && originalRequest && !isAuthEndpoint) {
         if (originalRequest._retry) {
-          // Already retried — clear session
           clearTokens();
           if (typeof window !== 'undefined') {
             window.location.href = '/login';
           }
-          return Promise.reject(error);
+          return Promise.reject(normalizeError(error, url));
         }
 
         if (isRefreshing) {
-          // Queue this request while refresh is in flight
           return new Promise<string>((resolve, reject) => {
             failedQueue.push({ resolve, reject });
           })
@@ -144,7 +146,7 @@ function createApiClient(): AxiosInstance {
               }
               return client(originalRequest);
             })
-            .catch((err) => Promise.reject(err));
+            .catch((err) => Promise.reject(normalizeError(err, url)));
         }
 
         originalRequest._retry = true;
@@ -157,11 +159,10 @@ function createApiClient(): AxiosInstance {
           if (typeof window !== 'undefined') {
             window.location.href = '/login';
           }
-          return Promise.reject(error);
+          return Promise.reject(normalizeError(error, url));
         }
 
         try {
-          // Call refresh endpoint directly (bypass interceptors)
           const response = await axios.post(
             `${config.api.baseUrl}/auth/refresh`,
             { refreshToken },
@@ -178,52 +179,35 @@ function createApiClient(): AxiosInstance {
             originalRequest.headers.Authorization = `Bearer ${accessToken}`;
           }
           return client(originalRequest);
-        } catch (refreshError) {
+        } catch (refreshError: any) {
           processQueue(refreshError, null);
-          clearTokens();
-          if (typeof window !== 'undefined') {
-            window.location.href = '/login';
+          // ONLY clear session if server explicitly returned 401/403 (invalid refresh token)
+          // DO NOT clear session on Network Error or 5xx Backend Offline!
+          if (refreshError?.response?.status === 401 || refreshError?.response?.status === 403) {
+            clearTokens();
+            if (typeof window !== 'undefined') {
+              window.location.href = '/login';
+            }
           }
-          return Promise.reject(refreshError);
+          return Promise.reject(normalizeError(refreshError, url));
         } finally {
           isRefreshing = false;
         }
       }
 
-      // Transform error to a consistent format
-      const apiError: ApiError = {
-        message:
-          error.response?.data?.message ||
-          error.message ||
-          'An error occurred',
-        code: error.response?.data?.code || error.code,
-        status: error.response?.status,
-        details: error.response?.data?.details,
-      };
-
-      return Promise.reject(apiError);
+      // Return normalized AppError for all other errors (Network, 5xx, 403, 404, etc.)
+      const normalized = normalizeError(error, url);
+      return Promise.reject(normalized);
     }
   );
 
   return client;
 }
 
-/**
- * Singleton API client instance
- */
 export const apiClient = createApiClient();
 
-/**
- * HTTP method helpers with proper typing
- */
-/**
- * Unwraps the standard API envelope { success, data, ... }
- * so that callers get `data` directly (the inner payload).
- */
 function unwrapEnvelope<T>(res: AxiosResponse): T {
   const body = res.data;
-  // If the response has a `data` property inside the envelope, return it.
-  // Otherwise return the body as-is (backward compat).
   if (body && typeof body === 'object' && 'data' in body && body.data !== undefined) {
     return body.data as T;
   }

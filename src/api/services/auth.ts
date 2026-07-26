@@ -119,6 +119,60 @@ class AuthApi extends BaseApi {
   async resendVerification(data: SendOTPRequest): Promise<MessageResponse> {
     return api.post<MessageResponse>(this.url('/resend-verification'), data);
   }
+
+  /**
+   * Google mobile login
+   * POST /api/v1/auth/google/mobile
+   */
+  async googleMobileLogin(data: { idToken: string }): Promise<AuthResponse> {
+    return api.post<AuthResponse>(this.url('/google/mobile'), data);
+  }
+
+  /**
+   * Introspect token (public)
+   * POST /api/v1/auth/introspect
+   */
+  async introspectToken(token: string): Promise<{ active: boolean; sub?: string; exp?: number }> {
+    return api.post(this.url('/introspect'), { token });
+  }
+
+  /**
+   * Get userinfo (protected)
+   * GET /api/v1/auth/userinfo
+   */
+  async getUserinfo(): Promise<Record<string, unknown>> {
+    return api.get(this.url('/userinfo'));
+  }
 }
 
 export const authApi = new AuthApi();
+
+// ==================== Account API (phone verification) ====================
+
+/**
+ * Account API — phone verification and identity management
+ * Base: /account
+ */
+class AccountApi extends BaseApi {
+  constructor() {
+    super('/account');
+  }
+
+  /**
+   * Start phone verification
+   * POST /api/v1/account/phone/start
+   */
+  async phoneStart(data: { phone: string }): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/phone/start'), data);
+  }
+
+  /**
+   * Verify phone with OTP
+   * POST /api/v1/account/phone/verify
+   */
+  async phoneVerify(data: { phone: string; code: string }): Promise<MessageResponse> {
+    return api.post<MessageResponse>(this.url('/phone/verify'), data);
+  }
+}
+
+export const accountApi = new AccountApi();

@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { resolveLanguage, setLanguage } from './language';
 import { translateKey } from './translations';
 
@@ -10,16 +10,29 @@ interface LanguageContextValue {
   lang: Lang;
   toggleLanguage: () => void;
   setLang: (lang: Lang) => void;
+  /** Whether the language has been resolved from client storage. False during SSR. */
+  resolved: boolean;
 }
 
 const LanguageContext = createContext<LanguageContextValue>({
   lang: 'fa',
   toggleLanguage: () => {},
   setLang: () => {},
+  resolved: false,
 });
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => resolveLanguage());
+  // Always start with 'fa' during SSR to avoid hydration mismatch.
+  // The actual saved language is resolved in the effect below.
+  const [lang, setLangState] = useState<Lang>('fa');
+  const [resolved, setResolved] = useState(false);
+
+  // Sync with localStorage after hydration
+  useEffect(() => {
+    const detected = resolveLanguage();
+    setLangState(detected);
+    setResolved(true);
+  }, []);
 
   const setLang = useCallback((newLang: Lang) => {
     setLangState(newLang);
@@ -35,7 +48,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <LanguageContext.Provider value={{ lang, toggleLanguage, setLang }}>
+    <LanguageContext.Provider value={{ lang, toggleLanguage, setLang, resolved }}>
       {children}
     </LanguageContext.Provider>
   );

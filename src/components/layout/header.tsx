@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Route } from 'next';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { Button } from '@minisource/ui';
 
 interface NavItem {
   label: string;

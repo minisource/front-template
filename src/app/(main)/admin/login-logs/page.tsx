@@ -1,31 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@minisource/ui';
 import {
   Activity,
   Search,
@@ -119,10 +95,10 @@ export default function AdminLoginLogsPage() {
                 placeholder="Search by email, name, IP, or user agent..."
                 className="pl-10"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
               />
             </div>
-            <Select value={actionFilter} onValueChange={(v) => setActionFilter(v === ' ' ? '' : v)}>
+            <Select value={actionFilter} onValueChange={(v: string) => setActionFilter(v === ' ' ? '' : v)}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Filter by action" />
               </SelectTrigger>
@@ -207,9 +183,9 @@ export default function AdminLoginLogsPage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={(actionColors[log.action] || 'default') as any}>
+                      <span className="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium">
                         {formatAction(log.action)}
-                      </Badge>
+                      </span>
                     </TableCell>
                     <TableCell>
                       {log.success ? (

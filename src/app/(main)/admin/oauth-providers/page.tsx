@@ -5,32 +5,6 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
-  Card,
-  CardContent,
-} from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -40,14 +14,33 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
-import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  Input,
+  Label,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  PageErrorState,
+} from '@minisource/ui';
 import {
   useAdminOAuthProviders,
   useCreateOAuthProvider,
@@ -55,6 +48,8 @@ import {
   useDeleteOAuthProvider,
   useToggleOAuthProvider,
 } from '@/hooks';
+import { useTenantStore } from '@/stores';
+import { type AppError } from '@/shared/errors/app-error';
 import {
   Loader2,
   Plus,
@@ -66,12 +61,13 @@ import {
   Activity,
   Globe,
   RefreshCw,
+  Building2,
 } from 'lucide-react';
-import { format } from 'date-fns';
 
 const providerSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   type: z.string().min(1, 'Type is required'),
+  tenantId: z.string().optional(),
   clientId: z.string().min(1, 'Client ID is required'),
   clientSecret: z.string().min(1, 'Client Secret is required'),
   redirectUrl: z.string().optional(),
@@ -104,7 +100,8 @@ export default function AdminOAuthProvidersPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingProvider, setEditingProvider] = useState<any>(null);
 
-  const { data, isLoading, refetch, isFetching } = useAdminOAuthProviders({ page, pageSize: 20 });
+  const { availableTenants } = useTenantStore();
+  const { data, isLoading, error, refetch, isFetching } = useAdminOAuthProviders({ page, pageSize: 20 });
   const { mutate: createProvider, isPending: isCreating } = useCreateOAuthProvider();
   const { mutate: updateProvider, isPending: isUpdating } = useUpdateOAuthProvider();
   const { mutate: deleteProvider } = useDeleteOAuthProvider();
@@ -130,7 +127,11 @@ export default function AdminOAuthProvidersPage() {
     : providers;
 
   const onCreateSubmit = (formData: ProviderFormData) => {
-    createProvider(formData, {
+    const payload = {
+      ...formData,
+      tenantId: formData.tenantId === 'global' || !formData.tenantId ? undefined : formData.tenantId,
+    };
+    createProvider(payload, {
       onSuccess: () => {
         setIsCreateOpen(false);
         createForm.reset();
@@ -140,8 +141,12 @@ export default function AdminOAuthProvidersPage() {
 
   const onEditSubmit = (formData: ProviderFormData) => {
     if (!editingProvider) return;
+    const payload = {
+      ...formData,
+      tenantId: formData.tenantId === 'global' || !formData.tenantId ? undefined : formData.tenantId,
+    };
     updateProvider(
-      { id: editingProvider.id, data: formData },
+      { id: editingProvider.id, data: payload },
       {
         onSuccess: () => {
           setEditingProvider(null);
@@ -155,13 +160,15 @@ export default function AdminOAuthProvidersPage() {
     return PROVIDER_TYPES.find((t) => t.value === type)?.label || type;
   };
 
+  const appError = error ? (error as unknown as AppError) : null;
+
   return (
-    <div className="container py-8">
-      <div className="mb-8 flex items-center justify-between">
+    <div className="container py-8 space-y-6">
+      <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">OAuth Providers</h1>
           <p className="text-muted-foreground">
-            Manage OAuth provider configurations for social login
+            Manage OAuth provider configurations for social login and tenant SSO
           </p>
         </div>
         <div className="flex gap-2">
@@ -169,6 +176,8 @@ export default function AdminOAuthProvidersPage() {
             <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
+
+          {/* Create Provider Dialog */}
           <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
             <DialogTrigger asChild>
               <Button>
@@ -179,7 +188,7 @@ export default function AdminOAuthProvidersPage() {
             <DialogContent className="sm:max-w-[550px]">
               <DialogHeader>
                 <DialogTitle>Add OAuth Provider</DialogTitle>
-                <DialogDescription>Configure a new OAuth provider for social login</DialogDescription>
+                <DialogDescription>Configure a new OAuth provider for social login or specific tenant</DialogDescription>
               </DialogHeader>
               <form onSubmit={createForm.handleSubmit(onCreateSubmit)}>
                 <div className="grid gap-4 py-4">
@@ -211,6 +220,33 @@ export default function AdminOAuthProvidersPage() {
                       </Select>
                     </div>
                   </div>
+
+                  {/* Tenant Assignment Selection */}
+                  <div className="space-y-2">
+                    <Label htmlFor="create-tenant">Tenant Scope</Label>
+                    <Select onValueChange={(v) => createForm.setValue('tenantId', v)}>
+                      <SelectTrigger id="create-tenant">
+                        <SelectValue placeholder="Global (Default for all tenants)" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="global">
+                          <span className="flex items-center gap-2">
+                            <Globe className="h-3.5 w-3.5" />
+                            Global (Available to all tenants)
+                          </span>
+                        </SelectItem>
+                        {availableTenants.map((tenant) => (
+                          <SelectItem key={tenant.id} value={tenant.id}>
+                            <span className="flex items-center gap-2">
+                              <Building2 className="h-3.5 w-3.5" />
+                              {tenant.name}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
                   <div className="space-y-2">
                     <Label htmlFor="create-clientId">Client ID *</Label>
                     <Input id="create-clientId" {...createForm.register('clientId')} />
@@ -227,20 +263,6 @@ export default function AdminOAuthProvidersPage() {
                     <Label htmlFor="create-scopes">Scopes</Label>
                     <Input id="create-scopes" placeholder="openid email profile" {...createForm.register('scopes')} />
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="create-authUrl">Auth URL</Label>
-                      <Input id="create-authUrl" {...createForm.register('authUrl')} />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="create-tokenUrl">Token URL</Label>
-                      <Input id="create-tokenUrl" {...createForm.register('tokenUrl')} />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="create-userInfoUrl">UserInfo URL</Label>
-                    <Input id="create-userInfoUrl" {...createForm.register('userInfoUrl')} />
-                  </div>
                 </div>
                 <DialogFooter>
                   <Button type="submit" disabled={isCreating}>
@@ -251,11 +273,82 @@ export default function AdminOAuthProvidersPage() {
               </form>
             </DialogContent>
           </Dialog>
+
+          {/* Edit Provider Dialog */}
+          <Dialog open={!!editingProvider} onOpenChange={(o) => !o && setEditingProvider(null)}>
+            <DialogContent className="sm:max-w-[550px]">
+              <DialogHeader>
+                <DialogTitle>Edit OAuth Provider</DialogTitle>
+                <DialogDescription>Update OAuth provider credentials or tenant scope</DialogDescription>
+              </DialogHeader>
+              <form onSubmit={editForm.handleSubmit(onEditSubmit)}>
+                <div className="grid gap-4 py-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-name">Name *</Label>
+                      <Input id="edit-name" {...editForm.register('name')} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-type">Type *</Label>
+                      <Input id="edit-type" readOnly {...editForm.register('type')} className="bg-muted" />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-tenant">Tenant Scope</Label>
+                    <Select
+                      defaultValue={editingProvider?.tenantId || 'global'}
+                      onValueChange={(v) => editForm.setValue('tenantId', v)}
+                    >
+                      <SelectTrigger id="edit-tenant">
+                        <SelectValue placeholder="Global (Default for all tenants)" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="global">
+                          <span className="flex items-center gap-2">
+                            <Globe className="h-3.5 w-3.5" />
+                            Global (Available to all tenants)
+                          </span>
+                        </SelectItem>
+                        {availableTenants.map((tenant) => (
+                          <SelectItem key={tenant.id} value={tenant.id}>
+                            <span className="flex items-center gap-2">
+                              <Building2 className="h-3.5 w-3.5" />
+                              {tenant.name}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-clientId">Client ID *</Label>
+                    <Input id="edit-clientId" {...editForm.register('clientId')} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-clientSecret">Client Secret *</Label>
+                    <Input id="edit-clientSecret" type="password" {...editForm.register('clientSecret')} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-redirectUrl">Redirect URL</Label>
+                    <Input id="edit-redirectUrl" {...editForm.register('redirectUrl')} />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button type="submit" disabled={isUpdating}>
+                    {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Update Provider
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      {/* Primary Overview Cards */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
@@ -295,8 +388,8 @@ export default function AdminOAuthProvidersPage() {
         </Card>
       </div>
 
-      {/* Search */}
-      <Card className="mb-6">
+      {/* Search Bar */}
+      <Card>
         <CardContent className="pt-6">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -310,35 +403,42 @@ export default function AdminOAuthProvidersPage() {
         </CardContent>
       </Card>
 
-      {/* Providers Table */}
+      {/* Providers Table OR Explicit Error View */}
       <Card>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Provider</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Logins</TableHead>
-                <TableHead>Success Rate</TableHead>
-                <TableHead>Last Used</TableHead>
-                <TableHead className="w-[150px]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
+          {appError ? (
+            <div className="p-6">
+              <PageErrorState
+                variant="service-unavailable"
+                title="Failed to Load OAuth Providers"
+                description={appError.userMessage || 'An HTTP 500 error occurred while fetching provider configurations.'}
+                requestId={appError.requestId}
+                status={appError.status}
+                onRetry={refetch}
+                technicalDetails={appError.message}
+              />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={7} className="py-12 text-center">
-                    <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
-                  </TableCell>
+                  <TableHead>Provider</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Scope</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Logins</TableHead>
+                  <TableHead className="w-[150px]">Actions</TableHead>
                 </TableRow>
-              ) : filteredProviders.length > 0 ? (
-                filteredProviders.map((provider: any) => {
-                  const successRate =
-                    provider.totalLogins > 0
-                      ? Math.round((provider.successfulLogins / provider.totalLogins) * 100)
-                      : 0;
-                  return (
+              </TableHeader>
+              <TableBody>
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-12 text-center">
+                      <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
+                    </TableCell>
+                  </TableRow>
+                ) : filteredProviders.length > 0 ? (
+                  filteredProviders.map((provider: any) => (
                     <TableRow key={provider.id}>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -355,6 +455,19 @@ export default function AdminOAuthProvidersPage() {
                         <Badge variant="outline">{getTypeLabel(provider.type)}</Badge>
                       </TableCell>
                       <TableCell>
+                        {provider.tenant ? (
+                          <Badge variant="secondary" className="gap-1 text-[11px]">
+                            <Building2 className="h-3 w-3" />
+                            {provider.tenant.name}
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="gap-1 text-[11px] text-muted-foreground">
+                            <Globe className="h-3 w-3" />
+                            Global
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
                         <Switch
                           checked={provider.isEnabled}
                           onCheckedChange={() => toggleProvider(provider.id)}
@@ -362,25 +475,7 @@ export default function AdminOAuthProvidersPage() {
                       </TableCell>
                       <TableCell className="text-sm">{provider.totalLogins || 0}</TableCell>
                       <TableCell>
-                        <span
-                          className={
-                            successRate >= 90
-                              ? 'text-green-600'
-                              : successRate >= 50
-                              ? 'text-orange-600'
-                              : 'text-red-600'
-                          }
-                        >
-                          {provider.totalLogins > 0 ? `${successRate}%` : '\u2014'}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {provider.lastUsedAt
-                          ? format(new Date(provider.lastUsedAt), 'MMM d, HH:mm')
-                          : 'Never'}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-1">
+                        <div className="flex items-center gap-2">
                           <Button
                             variant="ghost"
                             size="icon"
@@ -389,13 +484,14 @@ export default function AdminOAuthProvidersPage() {
                               editForm.reset({
                                 name: provider.name,
                                 type: provider.type,
+                                tenantId: provider.tenantId || 'global',
                                 clientId: provider.clientId,
-                                clientSecret: '',
-                                redirectUrl: provider.redirectUrl || '',
-                                scopes: provider.scopes || '',
-                                authUrl: provider.authUrl || '',
-                                tokenUrl: provider.tokenUrl || '',
-                                userInfoUrl: provider.userInfoUrl || '',
+                                clientSecret: provider.clientSecret,
+                                redirectUrl: provider.redirectUrl,
+                                scopes: provider.scopes,
+                                authUrl: provider.authUrl,
+                                tokenUrl: provider.tokenUrl,
+                                userInfoUrl: provider.userInfoUrl,
                               });
                             }}
                           >
@@ -403,23 +499,22 @@ export default function AdminOAuthProvidersPage() {
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
-                              <Button variant="ghost" size="icon" className="text-destructive">
+                              <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive">
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Delete Provider</AlertDialogTitle>
+                                <AlertDialogTitle>Delete OAuth Provider</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  Are you sure you want to delete <strong>{provider.name}</strong>? This
-                                  will break social login for users using this provider.
+                                  Are you sure you want to delete &quot;{provider.name}&quot;? Users will no longer be able to log in with this provider.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                                 <AlertDialogAction
-                                  className="bg-destructive text-destructive-foreground"
                                   onClick={() => deleteProvider(provider.id)}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                 >
                                   Delete
                                 </AlertDialogAction>
@@ -429,79 +524,19 @@ export default function AdminOAuthProvidersPage() {
                         </div>
                       </TableCell>
                     </TableRow>
-                  );
-                })
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={7} className="py-16 text-center">
-                    <Key className="mx-auto mb-3 h-12 w-12 text-muted-foreground/40" />
-                    <h3 className="mb-1 text-lg font-semibold">No OAuth Providers</h3>
-                    <p className="text-sm text-muted-foreground">
-                      {search
-                        ? 'No providers match your search.'
-                        : 'Add your first OAuth provider to enable social login.'}
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
+                      No OAuth Providers configured yet.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
-
-      {/* Edit Dialog */}
-      <Dialog open={!!editingProvider} onOpenChange={(open) => !open && setEditingProvider(null)}>
-        <DialogContent className="sm:max-w-[550px]">
-          <DialogHeader>
-            <DialogTitle>Edit OAuth Provider</DialogTitle>
-            <DialogDescription>Update the OAuth provider configuration</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={editForm.handleSubmit(onEditSubmit)}>
-            <div className="grid gap-4 py-4">
-              <div className="space-y-2">
-                <Label htmlFor="edit-name">Name</Label>
-                <Input id="edit-name" {...editForm.register('name')} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-clientId">Client ID</Label>
-                <Input id="edit-clientId" {...editForm.register('clientId')} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-clientSecret">Client Secret (leave empty to keep current)</Label>
-                <Input id="edit-clientSecret" type="password" {...editForm.register('clientSecret')} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-redirectUrl">Redirect URL</Label>
-                <Input id="edit-redirectUrl" {...editForm.register('redirectUrl')} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-scopes">Scopes</Label>
-                <Input id="edit-scopes" {...editForm.register('scopes')} />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="edit-authUrl">Auth URL</Label>
-                  <Input id="edit-authUrl" {...editForm.register('authUrl')} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit-tokenUrl">Token URL</Label>
-                  <Input id="edit-tokenUrl" {...editForm.register('tokenUrl')} />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-userInfoUrl">UserInfo URL</Label>
-                <Input id="edit-userInfoUrl" {...editForm.register('userInfoUrl')} />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="submit" disabled={isUpdating}>
-                {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Save Changes
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

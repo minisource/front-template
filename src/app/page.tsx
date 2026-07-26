@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { Button } from '@minisource/ui';
 import { Shield, Users, Key, Server, ArrowRight } from 'lucide-react';
 
 const features = [

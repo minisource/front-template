@@ -43,6 +43,7 @@ export const QUERY_KEYS = {
     permissions: {
       all: ['admin', 'permissions'] as const,
       list: (resource?: string) => ['admin', 'permissions', 'list', resource] as const,
+      detail: (id: string) => ['admin', 'permissions', id] as const,
     },
     serviceClients: {
       all: ['admin', 'service-clients'] as const,
@@ -76,6 +77,14 @@ export const QUERY_KEYS = {
       all: ['admin', 'oauth-providers'] as const,
       list: (page?: number) => ['admin', 'oauth-providers', 'list', page] as const,
       detail: (id: string) => ['admin', 'oauth-providers', id] as const,
+    },
+    auditLogs: {
+      all: ['admin', 'audit-logs'] as const,
+      list: (page?: number) => ['admin', 'audit-logs', 'list', page] as const,
+    },
+    tools: {
+      jwksStatus: ['admin', 'tools', 'jwks-status'] as const,
+      health: ['admin', 'tools', 'health'] as const,
     },
   },
 } as const;
